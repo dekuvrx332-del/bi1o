@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>Ника — Silent Hill</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg-base: #0d1211;
+    --card-bg: rgba(18, 24, 22, 0.52);
+    --pill-bg: rgba(24, 31, 29, 0.56);
+    --pill-hover: rgba(196, 206, 198, 0.14);
+    --text-main: #eae7df;
+    --text-soft: rgba(226, 224, 214, 0.78);
+    --text-dim: rgba(194, 200, 192, 0.54);
+    --border: rgba(214, 222, 214, 0.16);
+    --border-hover: rgba(232, 222, 202, 0.42);
+    --accent: #b83b32;
+    --accent-glow: rgba(184, 59, 50, 0.55);
+    --warm-glow: rgba(226, 214, 186, 0.22);
+  }
+
+  body[data-world="otherworld"] {
+    --bg-base: #120706;
+    --card-bg: rgba(26, 11, 10, 0.58);
+    --pill-bg: rgba(38, 15, 13, 0.6);
+    --pill-hover: rgba(210, 68, 52, 0.2);
+    --text-main: #f0dfd8;
+    --text-soft: rgba(235, 204, 192, 0.8);
+    --text-dim: rgba(202, 156, 144, 0.56);
+    --border: rgba(214, 88, 70, 0.26);
+    --border-hover: rgba(235, 96, 76, 0.65);
+    --accent: #d94132;
+    --accent-glow: rgba(217, 65, 50, 0.75);
+    --warm-glow: rgba(220, 82, 58, 0.28);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    width: 100%;
+    min-height: 100%;
+    min-height: 100dvh;
+    background: var(--bg-base);
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    overflow-x: hidden;
+    user-select: none;
+    transition: background 1s ease;
+  }
+
+  #fog-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+    display: block;
+  }
+
+  .vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 15%, rgba(218, 226, 218, 0.08) 0%, transparent 55%),
+      radial-gradient(circle at 50% 50%, transparent 38%, rgba(5, 8, 7, 0.72) 100%);
+  }
+
+  .front-mist {
+    position: fixed;
+    left: -15%;
+    right: -15%;
+    bottom: -10%;
+    height: 38vh;
+    z-index: 12;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 100%, rgba(196, 206, 198, 0.16) 0%, transparent 70%);
+    filter: blur(26px);
+    animation: mistDrift 16s ease-in-out infinite alternate;
+    transition: background 1s ease;
+  }
+
+  body[data-world="otherworld"] .front-mist {
+    background: radial-gradient(ellipse at 50% 100%, rgba(176, 54, 40, 0.22) 0%, transparent 70%);
+  }
+
+  @keyframes mistDrift {
+    0%   { transform: translateX(-4%) translateY(0); opacity: 0.7; }
+    100% { transform: translateX(4%) translateY(-10px); opacity: 1; }
+  }
+
+  .film-grain {
+    position: fixed;
+    inset: -10%;
+    width: 120%;
+    height: 120%;
+    z-index: 30;
+    pointer-events: none;
+    opacity: 0.055;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+    animation: grainMove 0.55s steps(3) infinite;
+  }
+
+  @keyframes grainMove {
+    0%   { transform: translate(0, 0); }
+    33%  { transform: translate(-1.5%, 1%); }
+    66%  { transform: translate(1%, -1.5%); }
+    100% { transform: translate(0, 0); }
+  }
+
+  /* Экран входа сквозь туман */
+  #enter-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(11, 15, 14, 0.62);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 15px;
+    padding: 28px;
+    cursor: pointer;
+    transition: opacity 0.9s ease, visibility 0.9s ease;
+  }
+
+  #enter-screen.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .save-orb {
+    position: relative;
+    width: 68px;
+    height: 68px;
+    border-radius: 22px;
+    background: linear-gradient(150deg, #c23c32 0%, #6d140e 70%, #3d0906 100%);
+    border: 1px solid rgba(255, 174, 162, 0.35);
+    box-shadow:
+      0 0 42px rgba(184, 59, 50, 0.58),
+      inset 0 1px 12px rgba(255, 195, 185, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: orbBreathe 3.8s ease-in-out infinite;
+  }
+
+  .save-orb::after {
+    content: "";
+    width: 26px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 224, 218, 0.36);
+  }
+
+  @keyframes orbBreathe {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 34px rgba(184, 59, 50, 0.45), inset 0 1px 10px rgba(255, 195, 185, 0.2); }
+    50% { transform: scale(1.05); box-shadow: 0 0 56px rgba(212, 68, 56, 0.78), inset 0 1px 14px rgba(255, 210, 200, 0.35); }
+  }
+
+  .enter-quote {
+    font-family: Georgia, "Times New Roman", serif;
+    font-style: italic;
+    font-size: 14.5px;
+    letter-spacing: 0.05em;
+    color: var(--text-soft);
+    text-align: center;
+  }
+
+  .enter-name {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 32px;
+    font-weight: 400;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    padding-left: 0.28em;
+    color: var(--text-main);
+    text-shadow: 0 4px 28px rgba(226, 232, 224, 0.32);
+  }
+
+  .enter-pill {
+    margin-top: 4px;
+    padding: 9px 22px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(222, 228, 220, 0.24);
+    font-size: 11.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--text-main);
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+
+  #enter-screen:hover .enter-pill {
+    background: rgba(184, 59, 50, 0.26);
+    border-color: rgba(225, 108, 96, 0.55);
+  }
+
+  .enter-track {
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+    text-align: center;
+  }
+
+  /* Верхняя панель плеера */
+  .top-bar {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    left: 16px;
+    right: 16px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+  }
+
+  .track-pill {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 15px;
+    border-radius: 999px;
+    background: rgba(16, 21, 19, 0.62);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    color: var(--text-soft);
+    max-width: 74vw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: border-color 0.25s ease, background 0.25s ease;
+  }
+
+  .track-pill:hover {
+    border-color: var(--border-hover);
+  }
+
+  .viz {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2.5px;
+    height: 12px;
+    flex-shrink: 0;
+  }
+
+  .viz span {
+    width: 2.5px;
+    height: 3px;
+    border-radius: 999px;
+    background: #d8d4c8;
+    transition: height 0.14s ease, background 0.6s ease;
+  }
+
+  body[data-world="otherworld"] .viz span {
+    background: #e35b4c;
+  }
+
+  .sound-btn {
+    pointer-events: auto;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: rgba(16, 21, 19, 0.62);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    color: var(--text-main);
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.25s ease, border-color 0.25s ease, transform 0.15s ease;
+  }
+
+  .sound-btn:hover {
+    background: var(--pill-hover);
+    border-color: var(--border-hover);
+  }
+
+  .sound-btn:active { transform: scale(0.92); }
+
+  /* Основной контейнер */
+  .wrap {
+    position: relative;
+    z-index: 5;
+    min-height: 100dvh;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: calc(70px + env(safe-area-inset-top)) 16px max(30px, env(safe-area-inset-bottom));
+  }
+
+  .bio-card {
+    position: relative;
+    width: 100%;
+    max-width: 404px;
+    padding: 26px 22px 22px;
+    border-radius: 32px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(22px) saturate(112%);
+    -webkit-backdrop-filter: blur(22px) saturate(112%);
+    box-shadow:
+      0 28px 72px rgba(0, 0, 0, 0.68),
+      0 0 60px var(--warm-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 -1px 24px rgba(0, 0, 0, 0.28);
+    transition: background 0.9s ease, border-color 0.9s ease, box-shadow 0.9s ease;
+    animation: mistReveal 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes mistReveal {
+    from { opacity: 0; transform: translateY(20px) scale(0.97); filter: blur(6px); }
+    to   { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+
+  .place-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 10.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .place-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent-glow);
+    animation: softPulse 3s ease-in-out infinite;
+  }
+
+  @keyframes softPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.84); }
+  }
+
+  .world-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(184, 59, 50, 0.14);
+    border: 1px solid rgba(206, 86, 74, 0.34);
+    color: var(--text-soft);
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.25s ease, border-color 0.25s ease, transform 0.15s ease;
+  }
+
+  .world-btn:hover {
+    background: rgba(184, 59, 50, 0.28);
+    border-color: rgba(226, 102, 88, 0.62);
+    color: var(--text-main);
+  }
+
+  .world-btn:active { transform: scale(0.95); }
+
+  .save-gem {
+    width: 8px;
+    height: 10px;
+    border-radius: 3px;
+    background: linear-gradient(155deg, #d84b3e, #7a140d);
+    box-shadow: 0 0 8px rgba(216, 75, 62, 0.8);
+  }
+
+  /* Центрированный круглый аватар */
+  .avatar-zone {
+    position: relative;
+    width: 118px;
+    height: 118px;
+    margin: 0 auto 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .avatar-mist-ring {
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(224, 228, 218, 0.26) 46%, transparent 72%);
+    filter: blur(8px);
+    transition: background 0.9s ease;
+  }
+
+  body[data-world="otherworld"] .avatar-mist-ring {
+    background: radial-gradient(circle, rgba(214, 68, 52, 0.38) 46%, transparent 72%);
+  }
+
+  .avatar-outer {
+    position: relative;
+    width: 106px;
+    height: 106px;
+    border-radius: 50%;
+    padding: 3px;
+    background: linear-gradient(145deg, rgba(235, 232, 222, 0.55) 0%, rgba(120, 128, 122, 0.2) 52%, rgba(184, 59, 50, 0.52) 100%);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  }
+
+  .avatar-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: #101514;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 34px;
+    color: var(--text-main);
+    overflow: hidden;
+  }
+
+  .avatar-inner img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 25%;
+    display: block;
+    filter: sepia(8%) contrast(1.04) brightness(0.96);
+    transition: filter 0.8s ease;
+  }
+
+  body[data-world="otherworld"] .avatar-inner img {
+    filter: sepia(28%) contrast(1.12) brightness(0.88);
+  }
+
+  .hero {
+    text-align: center;
+    margin-bottom: 20px;
+  }
+
+  .name {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 33px;
+    font-weight: 400;
+    letter-spacing: 0.14em;
+    color: var(--text-main);
+    text-shadow: 0 2px 24px rgba(226, 228, 218, 0.25);
+    margin-bottom: 5px;
+  }
+
+  .dream-line {
+    font-family: Georgia, "Times New Roman", serif;
+    font-style: italic;
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 13px;
+    letter-spacing: 0.03em;
+  }
+
+  .meta-pills {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-soft);
+  }
+
+  .meta-pill svg {
+    width: 13px;
+    height: 13px;
+    opacity: 0.8;
+    flex-shrink: 0;
+  }
+
+  .soft-divider {
+    height: 1px;
+    width: 82%;
+    margin: 0 auto 18px;
+    background: linear-gradient(90deg, transparent, var(--border), transparent);
+  }
+
+  .links-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .mist-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    width: 100%;
+    padding: 10px 16px 10px 11px;
+    border-radius: 20px;
+    text-decoration: none;
+    color: var(--text-main);
+    background: var(--pill-bg);
+    border: 1px solid var(--border);
+    transition:
+      transform 0.18s ease,
+      background 0.25s ease,
+      border-color 0.25s ease,
+      box-shadow 0.25s ease;
+  }
+
+  .mist-btn:hover {
+    transform: translateY(-2px);
+    background: var(--pill-hover);
+    border-color: var(--border-hover);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+  }
+
+  .mist-btn:active {
+    transform: scale(0.975);
+  }
+
+  .mist-ico {
+    width: 38px;
+    height: 38px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.065);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--text-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+  }
+
+  .mist-btn:hover .mist-ico {
+    background: rgba(184, 59, 50, 0.28);
+    border-color: rgba(226, 108, 96, 0.48);
+    color: #fff3ee;
+  }
+
+  .mist-ico svg {
+    width: 19px;
+    height: 19px;
+    fill: currentColor;
+  }
+
+  .mist-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .mist-title {
+    font-size: 14.5px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    line-height: 1.22;
+    margin-bottom: 1px;
+  }
+
+  .mist-sub {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.22s ease;
+  }
+
+  .mist-btn:hover .mist-sub {
+    color: var(--text-soft);
+  }
+
+  .mist-arrow {
+    font-size: 15px;
+    color: var(--text-dim);
+    transition: transform 0.2s ease, color 0.2s ease;
+  }
+
+  .mist-btn:hover .mist-arrow {
+    color: var(--text-main);
+    transform: translate(2px, -2px);
+  }
+
+  /* Нижнее скруглённое окно под гифку / видео */
+  .memory-window {
+    position: relative;
+    width: 100%;
+    margin-top: 16px;
+    border-radius: 22px;
+    overflow: hidden;
+    background: #0b0f0e;
+    border: 1px solid var(--border);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+    aspect-ratio: 16 / 9;
+  }
+
+  .memory-window video,
+  .memory-window img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: none;
+    filter: sepia(8%) contrast(1.05) brightness(0.92);
+    transition: filter 0.8s ease;
+  }
+
+  body[data-world="otherworld"] .memory-window video,
+  body[data-world="otherworld"] .memory-window img {
+    filter: sepia(32%) contrast(1.14) brightness(0.84);
+  }
+
+  .memory-veil {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: 22px;
+    background: linear-gradient(180deg, rgba(10, 14, 13, 0.28) 0%, transparent 38%, rgba(10, 14, 13, 0.62) 100%);
+    box-shadow: inset 0 0 26px rgba(0, 0, 0, 0.45);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 10px 14px;
+    font-family: Georgia, "Times New Roman", serif;
+    font-style: italic;
+    font-size: 11px;
+    color: rgba(232, 230, 222, 0.72);
+  }
+
+  .memory-window.hidden {
+    display: none;
+  }
+
+  .footer {
+    margin-top: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .footer-note {
+    font-family: Georgia, "Times New Roman", serif;
+    font-style: italic;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .copy-btn {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.055);
+    color: var(--text-soft);
+    font-size: 11.5px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease;
+  }
+
+  .copy-btn:hover,
+  .copy-btn.copied {
+    background: rgba(184, 59, 50, 0.34);
+    border-color: rgba(226, 108, 96, 0.6);
+    color: #fff6f2;
+  }
+</style>
+</head>
+<body data-world="fog">
+  <canvas id="fog-canvas"></canvas>
+  <div class="vignette"></div>
+  <div class="front-mist" aria-hidden="true"></div>
+  <div class="film-grain" aria-hidden="true"></div>
+
+  <!-- Аудиоплеер: подхватит родное имя файла или music.m4a / music.mp3 -->
+  <audio id="bg-music" loop preload="auto" playsinline>
+    <source src="Akira%20Yamaoka%20-%20Promise%20of%20the%20Forgotten.m4a" type="audio/mp4" />
+    <source src="Akira%20Yamaoka%20-%20Promise%20of%20the%20Forgotten.m4a.m4a" type="audio/mp4" />
+    <source src="Akira%20Yamaoka%20-%20Promise%20of%20the%20Forgotten.mp3" type="audio/mpeg" />
+    <source src="music.m4a" type="audio/mp4" />
+    <source src="music.m4a.m4a" type="audio/mp4" />
+    <source src="music.mp3" type="audio/mpeg" />
+    <source src="music.mp3.mp3" type="audio/mpeg" />
+    <source src="music.mp3.m4a" type="audio/mp4" />
+    <source src="track.m4a" type="audio/mp4" />
+    <source src="track.mp3" type="audio/mpeg" />
+  </audio>
+
+  <!-- Стартовый экран -->
+  <div id="enter-screen">
+    <div class="save-orb" aria-hidden="true"></div>
+    <div class="enter-quote">«В моих беспокойных снах…»</div>
+    <div class="enter-name">Ника</div>
+    <div class="enter-pill">Войти в туман</div>
+    <div class="enter-track">♪ Akira Yamaoka — Promise of the Forgotten</div>
+  </div>
+
+  <!-- Верхняя панель звука -->
+  <div class="top-bar">
+    <div class="track-pill" id="track-pill">
+      <span class="viz" id="viz">
+        <span></span><span></span><span></span><span></span><span></span>
+      </span>
+      <span id="track-label">Akira Yamaoka — Promise of the Forgotten</span>
+    </div>
+    <button class="sound-btn" id="sound-btn" type="button" aria-label="Звук">🔇</button>
+  </div>
+
+  <main class="wrap">
+    <section class="bio-card">
+      <div class="card-top">
+        <span class="place-badge">
+          <span class="place-dot"></span>
+          Toluca Lake
+        </span>
+        <button class="world-btn" id="world-btn" type="button" title="Сменить атмосферу">
+          <span class="save-gem"></span>
+          <span id="world-label">Туман</span>
+        </button>
+      </div>
+
+      <div class="avatar-zone">
+        <div class="avatar-mist-ring"></div>
+        <div class="avatar-outer">
+          <div class="avatar-inner" id="avatar-box">
+            <img id="avatar-img" src="photo_2026-12-29_07-58-41.jpg" alt="Ника" />
+          </div>
+        </div>
+      </div>
+
+      <header class="hero">
+        <h1 class="name">Ника</h1>
+        <div class="dream-line" id="dream-line">In my restless dreams…</div>
+        <div class="meta-pills">
+          <span class="meta-pill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="8" r="4"/>
+              <path d="M5 20a7 7 0 0 1 14 0"/>
+            </svg>
+            17 лет
+          </span>
+          <span class="meta-pill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11z"/>
+              <circle cx="12" cy="10" r="2.2"/>
+            </svg>
+            Россия, Нижневартовск
+          </span>
+        </div>
+      </header>
+
+      <div class="soft-divider"></div>
+
+      <div class="links-stack">
+        <a class="mist-btn" href="https://t.me/soakute" target="_blank" rel="noopener noreferrer">
+          <span class="mist-ico">
+            <svg viewBox="0 0 24 24">
+              <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+            </svg>
+          </span>
+          <span class="mist-text">
+            <div class="mist-title">Telegram</div>
+            <div class="mist-sub">@soakute</div>
+          </span>
+          <span class="mist-arrow">↗</span>
+        </a>
+
+        <a class="mist-btn" href="https://discord.com/users/992365849539268658" target="_blank" rel="noopener noreferrer">
+          <span class="mist-ico">
+            <svg viewBox="0 0 24 24">
+              <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+            </svg>
+          </span>
+          <span class="mist-text">
+            <div class="mist-title">Discord</div>
+            <div class="mist-sub">Профиль Discord</div>
+          </span>
+          <span class="mist-arrow">↗</span>
+        </a>
+
+        <a class="mist-btn" href="https://steamcommunity.com/profiles/76561198629955518/" target="_blank" rel="noopener noreferrer">
+          <span class="mist-ico">
+            <svg viewBox="0 0 24 24">
+              <path d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/>
+            </svg>
+          </span>
+          <span class="mist-text">
+            <div class="mist-title">Steam</div>
+            <div class="mist-sub">Игровой профиль</div>
+          </span>
+          <span class="mist-arrow">↗</span>
+        </a>
+
+        <a class="mist-btn" href="https://open.spotify.com/user/31veqz55dflfvlsxqhp3yzxugbty?si=1ffcb61c64b7474f" target="_blank" rel="noopener noreferrer">
+          <span class="mist-ico">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.72 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/>
+            </svg>
+          </span>
+          <span class="mist-text">
+            <div class="mist-title">Spotify</div>
+            <div class="mist-sub">Музыка и плейлисты</div>
+          </span>
+          <span class="mist-arrow">↗</span>
+        </a>
+
+        <a class="mist-btn" href="https://www.tiktok.com/@soakute?is_from_webapp=1&sender_device=pc" target="_blank" rel="noopener noreferrer">
+          <span class="mist-ico">
+            <svg viewBox="0 0 24 24">
+              <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/>
+            </svg>
+          </span>
+          <span class="mist-text">
+            <div class="mist-title">TikTok</div>
+            <div class="mist-sub">@soakute</div>
+          </span>
+          <span class="mist-arrow">↗</span>
+        </a>
+      </div>
+
+      <!-- Нижняя гифка / mp4-луп (подхватывает и .mp4, и .gif) -->
+      <div class="memory-window" id="bottom-gif-box">
+        <video id="bottom-video" autoplay loop muted playsinline></video>
+        <img id="bottom-gif-img" alt="" />
+        <div class="memory-veil">
+          <span>Silent Hill</span>
+          <span>Room 312</span>
+        </div>
+      </div>
+
+      <footer class="footer">
+        <span class="footer-note">Lakeview Hotel</span>
+        <button class="copy-btn" id="copy-btn" type="button">Поделиться</button>
+      </footer>
+    </section>
+  </main>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+if (tg) {
+  try {
+    tg.ready();
+    tg.expand();
+    if (tg.setHeaderColor) tg.setHeaderColor("#0d1211");
+    if (tg.setBackgroundColor) tg.setBackgroundColor("#0d1211");
+  } catch (e) {}
+}
+
+function haptic(type = "light") {
+  try {
+    if (tg && tg.HapticFeedback) {
+      tg.HapticFeedback.impactOccurred(type);
+      return;
+    }
+    if (navigator.vibrate) navigator.vibrate(10);
+  } catch (e) {}
+}
+
+/* Переключатель Туман / Иной мир */
+let isOtherworld = false;
+let targetWorld = 0;
+let currentWorld = 0;
+
+const worldBtn = document.getElementById("world-btn");
+const worldLabel = document.getElementById("world-label");
+const dreamLine = document.getElementById("dream-line");
+
+worldBtn.addEventListener("click", () => {
+  haptic("medium");
+  isOtherworld = !isOtherworld;
+  targetWorld = isOtherworld ? 1 : 0;
+  document.body.dataset.world = isOtherworld ? "otherworld" : "fog";
+  worldLabel.textContent = isOtherworld ? "Иной мир" : "Туман";
+  dreamLine.textContent = isOtherworld ? "There was a hole here. It's gone now." : "In my restless dreams…";
+  if (tg && tg.setHeaderColor) {
+    try { tg.setHeaderColor(isOtherworld ? "#120706" : "#0d1211"); } catch (e) {}
+  }
+});
+
+/* Автоподбор аватарки */
+const avatarImg = document.getElementById("avatar-img");
+const avatarBox = document.getElementById("avatar-box");
+const avatarCandidates = [
+  "photo_2026-12-29_07-58-41.jpg",
+  "photo_2026-12-29_07-58-41.jpg.jpg",
+  "avatar.jpg",
+  "avatar.png",
+  "avatar.gif"
+];
+let avatarTry = 0;
+
+avatarImg.addEventListener("error", () => {
+  avatarTry++;
+  if (avatarTry < avatarCandidates.length) {
+    avatarImg.src = avatarCandidates[avatarTry];
+  } else {
+    avatarBox.textContent = "Н";
+  }
+});
+
+/* Универсальный загрузчик нижней гифки (подхватывает и родное имя, и bottom.mp4 / bottom.gif) */
+const bottomVideo = document.getElementById("bottom-video");
+const bottomGifImg = document.getElementById("bottom-gif-img");
+const bottomGifBox = document.getElementById("bottom-gif-box");
+
+const videoCandidates = [
+  "958adbdab0a773513e2022f07c3c9ef3.gif.mp4",
+  "958adbdab0a773513e2022f07c3c9ef3.mp4",
+  "bottom.mp4",
+  "bottom.mp4.mp4",
+  "gif.mp4"
+];
+const gifCandidates = [
+  "958adbdab0a773513e2022f07c3c9ef3.gif",
+  "bottom.gif",
+  "bottom.gif.gif",
+  "gif.gif"
+];
+let videoTry = 0;
+let gifTry = 0;
+let bottomLoaded = false;
+
+function tryNextGif() {
+  if (gifTry < gifCandidates.length) {
+    bottomGifImg.style.display = "block";
+    bottomGifImg.src = gifCandidates[gifTry++];
+  } else if (!bottomLoaded) {
+    bottomGifBox.classList.add("hidden");
+  }
+}
+
+bottomVideo.addEventListener("loadeddata", () => {
+  bottomLoaded = true;
+  bottomVideo.style.display = "block";
+  bottomGifImg.style.display = "none";
+  bottomVideo.play().catch(() => {});
+});
+
+bottomVideo.addEventListener("error", () => {
+  if (bottomLoaded) return;
+  videoTry++;
+  if (videoTry < videoCandidates.length) {
+    bottomVideo.src = videoCandidates[videoTry];
+    bottomVideo.load();
+  } else {
+    bottomVideo.style.display = "none";
+    tryNextGif();
+  }
+});
+
+bottomGifImg.addEventListener("load", () => {
+  bottomLoaded = true;
+  bottomVideo.style.display = "none";
+  bottomGifImg.style.display = "block";
+});
+
+bottomGifImg.addEventListener("error", () => {
+  if (!bottomLoaded) tryNextGif();
+});
+
+bottomVideo.src = videoCandidates[0];
+bottomVideo.load();
+
+/* Музыка */
+const bgMusic = document.getElementById("bg-music");
+const enterScreen = document.getElementById("enter-screen");
+const soundBtn = document.getElementById("sound-btn");
+const trackPill = document.getElementById("track-pill");
+const trackLabel = document.getElementById("track-label");
+const vizBars = Array.from(document.querySelectorAll("#viz span"));
+
+const TRACK_TITLE = "Akira Yamaoka — Promise of the Forgotten";
+bgMusic.volume = 0.78;
+let isEntered = false;
+
+function setPlayingUI(isPlaying) {
+  soundBtn.textContent = isPlaying ? "🔊" : "🔇";
+  trackLabel.textContent = TRACK_TITLE;
+}
+
+function startMusic() {
+  const p = bgMusic.play();
+  if (p && typeof p.then === "function") {
+    p.then(() => setPlayingUI(true)).catch(() => setPlayingUI(false));
+  } else {
+    setPlayingUI(!bgMusic.paused);
+  }
+}
+
+function toggleMusic() {
+  haptic("light");
+  if (bgMusic.paused) {
+    startMusic();
+  } else {
+    bgMusic.pause();
+    setPlayingUI(false);
+  }
+}
+
+enterScreen.addEventListener("click", () => {
+  if (isEntered) return;
+  isEntered = true;
+  haptic("medium");
+  enterScreen.classList.add("hidden");
+  startMusic();
+  if (bottomVideo.style.display === "block") {
+    bottomVideo.play().catch(() => {});
+  }
+});
+
+soundBtn.addEventListener("click", toggleMusic);
+trackPill.addEventListener("click", toggleMusic);
+
+/* Ссылки */
+document.querySelectorAll(".mist-btn").forEach(link => {
+  link.addEventListener("click", e => {
+    haptic("light");
+    if (tg) {
+      if (link.href.startsWith("https://t.me/") && tg.openTelegramLink) {
+        e.preventDefault();
+        tg.openTelegramLink(link.href);
+        return;
+      }
+      if (tg.openLink) {
+        e.preventDefault();
+        tg.openLink(link.href);
+      }
+    }
+  });
+});
+
+/* Кнопка «Поделиться» */
+const copyBtn = document.getElementById("copy-btn");
+copyBtn.addEventListener("click", async () => {
+  haptic("light");
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    copyBtn.textContent = "Скопировано ✓";
+    copyBtn.classList.add("copied");
+    setTimeout(() => {
+      copyBtn.textContent = "Поделиться";
+      copyBtn.classList.remove("copied");
+    }, 1800);
+  } catch (e) {
+    copyBtn.textContent = "Готово";
+    setTimeout(() => { copyBtn.textContent = "Поделиться"; }, 1200);
+  }
+});
+
+/* Реалистичный объёмный туман Silent Hill 2 (WebGL FBM Shader) */
+const canvas = document.getElementById("fog-canvas");
+const gl = canvas.getContext("webgl", { alpha: false, antialias: false, depth: false, preserveDrawingBuffer: false })
+        || canvas.getContext("experimental-webgl");
+
+const mouse = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5, power: 0, targetPower: 0 };
+
+window.addEventListener("pointermove", e => {
+  mouse.tx = e.clientX / Math.max(1, window.innerWidth);
+  mouse.ty = 1.0 - e.clientY / Math.max(1, window.innerHeight);
+  mouse.targetPower = 1.0;
+});
+window.addEventListener("pointerdown", e => {
+  mouse.tx = e.clientX / Math.max(1, window.innerWidth);
+  mouse.ty = 1.0 - e.clientY / Math.max(1, window.innerHeight);
+  mouse.targetPower = 1.0;
+});
+window.addEventListener("pointerleave", () => { mouse.targetPower = 0.0; });
+window.addEventListener("pointerup", () => { mouse.targetPower = 0.35; });
+
+function updateViz(t) {
+  if (!bgMusic.paused) {
+    vizBars.forEach((bar, idx) => {
+      const v = 0.25 + 0.75 * Math.abs(Math.sin(t * (2.5 + idx * 0.9) + idx));
+      bar.style.height = `${Math.round(3 + v * 9)}px`;
+    });
+  } else {
+    vizBars.forEach(bar => { bar.style.height = "3px"; });
+  }
+}
+
+if (gl) {
+  const vertSrc = `
+    attribute vec2 a_pos;
+    void main() {
+      gl_Position = vec4(a_pos, 0.0, 1.0);
+    }
+  `;
+
+  const fragSrc = `
+    precision mediump float;
+    uniform vec2 u_res;
+    uniform float u_time;
+    uniform vec2 u_mouse;
+    uniform float u_mousePower;
+    uniform float u_world;
+
+    float hash(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      float a = hash(i);
+      float b = hash(i + vec2(1.0, 0.0));
+      float c = hash(i + vec2(0.0, 1.0));
+      float d = hash(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float amp = 0.52;
+      mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+      for (int i = 0; i < 5; i++) {
+        v += amp * noise(p);
+        p = rot * p * 2.02 + vec2(19.3, 37.1);
+        amp *= 0.5;
+      }
+      return v;
+    }
+
+    void main() {
+      vec2 uv = gl_FragCoord.xy / u_res;
+      float aspect = u_res.x / max(1.0, u_res.y);
+      vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+
+      float t = u_time;
+
+      vec2 q = vec2(
+        fbm(p * 1.9 + vec2(t * 0.055, t * 0.015)),
+        fbm(p * 1.9 + vec2(5.2, 1.3) + vec2(-t * 0.035, t * 0.025))
+      );
+
+      vec2 r = vec2(
+        fbm(p * 2.2 + 2.1 * q + vec2(1.7, 9.2) + vec2(t * 0.065, -t * 0.018)),
+        fbm(p * 2.2 + 2.1 * q + vec2(8.3, 2.8) + vec2(t * 0.042, t * 0.028))
+      );
+
+      float fogBody = fbm(p * 1.7 + 1.85 * r + vec2(t * 0.04, 0.0));
+      float fogWisps = fbm(p * 3.4 - vec2(t * 0.11, t * 0.02) + r * 0.9);
+
+      float density = clamp(fogBody * 0.72 + fogWisps * 0.42, 0.0, 1.0);
+      float groundFog = smoothstep(0.95, 0.0, uv.y) * 0.34;
+      density = clamp(density + groundFog * fogWisps, 0.0, 1.0);
+
+      vec3 fogDark  = vec3(0.055, 0.075, 0.072);
+      vec3 fogMid   = vec3(0.24, 0.28, 0.265);
+      vec3 fogLight = vec3(0.64, 0.68, 0.65);
+
+      vec3 othDark  = vec3(0.065, 0.025, 0.024);
+      vec3 othMid   = vec3(0.29, 0.09, 0.075);
+      vec3 othLight = vec3(0.68, 0.25, 0.19);
+
+      vec3 cDark  = mix(fogDark,  othDark,  u_world);
+      vec3 cMid   = mix(fogMid,   othMid,   u_world);
+      vec3 cLight = mix(fogLight, othLight, u_world);
+
+      vec3 col = mix(cDark, cMid, smoothstep(0.18, 0.62, density));
+      col = mix(col, cLight, smoothstep(0.56, 0.96, density) * 0.78);
+
+      float skyGlow = exp(-length((uv - vec2(0.5, 0.86)) * vec2(1.1, 1.6)) * 2.1);
+      col += mix(vec3(0.16, 0.18, 0.17), vec3(0.22, 0.07, 0.05), u_world) * skyGlow * (0.45 + 0.55 * fogBody);
+
+      vec2 mPos = (u_mouse - 0.5) * vec2(aspect, 1.0);
+      float dist = length(p - mPos);
+      float beam = exp(-dist * dist * 4.8) * u_mousePower;
+      vec3 beamTint = mix(vec3(0.32, 0.30, 0.24), vec3(0.42, 0.16, 0.11), u_world);
+      col += beamTint * beam * (0.55 + 0.75 * density);
+
+      float vig = smoothstep(1.18, 0.22, length((uv - 0.5) * vec2(1.15, 1.05)));
+      col *= mix(0.52, 1.0, vig);
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+  }
+
+  const vs = compile(gl.VERTEX_SHADER, vertSrc);
+  const fs = compile(gl.FRAGMENT_SHADER, fragSrc);
+
+  if (vs && fs) {
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+    const posLoc = gl.getAttribLocation(prog, "a_pos");
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+    const uRes = gl.getUniformLocation(prog, "u_res");
+    const uTime = gl.getUniformLocation(prog, "u_time");
+    const uMouse = gl.getUniformLocation(prog, "u_mouse");
+    const uMousePower = gl.getUniformLocation(prog, "u_mousePower");
+    const uWorld = gl.getUniformLocation(prog, "u_world");
+
+    function resizeGL() {
+      const scale = window.innerWidth < 768 ? 0.55 : 0.65;
+      const w = Math.max(2, Math.floor(window.innerWidth * scale));
+      const h = Math.max(2, Math.floor(window.innerHeight * scale));
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+    window.addEventListener("resize", resizeGL);
+    resizeGL();
+
+    let last = performance.now();
+    function render(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const t = now / 1000;
+
+      updateViz(t);
+
+      currentWorld += (targetWorld - currentWorld) * Math.min(1, dt * 2.2);
+      mouse.x += (mouse.tx - mouse.x) * Math.min(1, dt * 4.5);
+      mouse.y += (mouse.ty - mouse.y) * Math.min(1, dt * 4.5);
+      mouse.power += (mouse.targetPower - mouse.power) * Math.min(1, dt * 3.2);
+
+      gl.uniform2f(uRes, canvas.width, canvas.height);
+      gl.uniform1f(uTime, t);
+      gl.uniform2f(uMouse, mouse.x, mouse.y);
+      gl.uniform1f(uMousePower, mouse.power);
+      gl.uniform1f(uWorld, currentWorld);
+
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+  }
+} else {
+  function tick(now) {
+    updateViz(now / 1000);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
